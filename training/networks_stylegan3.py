@@ -458,7 +458,9 @@ class SynthesisNetwork(torch.nn.Module):
 
         sizes = sampling_rates + self.margin_size * 2
         sizes[-2:] = self.img_resolution
-        channels = np.rint(np.minimum((channel_base / 2) / cutoffs, channel_max))
+        # Keep the original StyleGAN3 channel architecture unchanged.
+        # The modified cutoffs are used only for the frequency/filter schedule.
+        channels = np.rint(np.minimum((channel_base / 2) / original_cutoffs, channel_max))
         channels[-1] = self.img_channels
 
         self.input = SynthesisInput(
