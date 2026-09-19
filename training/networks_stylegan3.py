@@ -416,6 +416,31 @@ class SynthesisNetwork(torch.nn.Module):
         cutoffs = first_cutoff * (last_cutoff / first_cutoff) ** exponents
         stopbands = first_stopband * (last_stopband / first_stopband) ** exponents
 
+
+        # Experimental reduced-smoothing schedule:
+        # Preserve early/mid layers and allow more high-frequency content
+        # in later synthesis layers.
+        original_cutoffs = cutoffs.copy()
+        
+        reduced_start_layer = 8
+        cutoff_scale = 1.20
+        
+        for i in range(reduced_start_layer, len(cutoffs)):
+            cutoffs[i] = min(
+                cutoffs[i] * cutoff_scale,
+                self.img_resolution / 2
+            )
+        
+        print("\n=== Reduced-smoothing cutoff modification ===")
+        for i in range(len(cutoffs)):
+            print(
+                f"Layer {i:2d}: "
+                f"original={original_cutoffs[i]:8.3f} -> "
+                f"new={cutoffs[i]:8.3f}"
+            )
+        print("=============================================\n")
+
+
         sampling_rates = np.exp2(np.ceil(np.log2(np.minimum(stopbands * 2, self.img_resolution))))
         half_widths = np.maximum(stopbands, sampling_rates / 2) - cutoffs
         sizes = sampling_rates + self.margin_size * 2
