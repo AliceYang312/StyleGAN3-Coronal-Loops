@@ -443,6 +443,19 @@ class SynthesisNetwork(torch.nn.Module):
 
         sampling_rates = np.exp2(np.ceil(np.log2(np.minimum(stopbands * 2, self.img_resolution))))
         half_widths = np.maximum(stopbands, sampling_rates / 2) - cutoffs
+
+        print("\n=== StyleGAN3 frequency configuration ===")
+        for i in range(self.num_layers + 1):
+            print(
+                f"layer {i:2d}:"
+                f"cutoff={cutoffs[i]:8.3f},"
+                f"stopband={stopbands[i]:8.3f},"
+                f"sampling_rates={sampling_rates[i]:6.1f},"
+                f"half_width={half_widths[i]:8.3f}"
+            )
+        print("=============================================\n")
+
+
         sizes = sampling_rates + self.margin_size * 2
         sizes[-2:] = self.img_resolution
         channels = np.rint(np.minimum((channel_base / 2) / cutoffs, channel_max))
