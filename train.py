@@ -161,6 +161,10 @@ def parse_comma_separated_list(s):
 @click.option('--dlr',          help='D learning rate', metavar='FLOAT',                        type=click.FloatRange(min=0), default=0.002, show_default=True)
 @click.option('--map-depth',    help='Mapping network depth  [default: varies]', metavar='INT', type=click.IntRange(min=1))
 @click.option('--mbstd-group',  help='Minibatch std group size', metavar='INT',                 type=click.IntRange(min=1), default=4, show_default=True)
+# Experimental StyleGAN3 cutoff controls.
+@click.option('--cutoff-start',help='First synthesis layer with modified cutoff',metavar='INT',type=click.IntRange(min=0),default=8,show_default=True)
+@click.option('--cutoff-end',help='Last synthesis layer with modified cutoff',metavar='INT',type=click.IntRange(min=0),default=11,show_default=True)
+@click.option('--cutoff-scale',help='Multiplier applied to cutoff frequencies',metavar='FLOAT',type=click.FloatRange(min=0.01),default=1.0,show_default=True)
 
 # Misc settings.
 @click.option('--desc',         help='String to include in result dir name', metavar='STR',     type=str)
@@ -265,6 +269,10 @@ def main(**kwargs):
     else:
         c.G_kwargs.class_name = 'training.networks_stylegan3.Generator'
         c.G_kwargs.magnitude_ema_beta = 0.5 ** (c.batch_size / (20 * 1e3))
+         # Experimental cutoff configuration.
+        c.G_kwargs.cutoff_start_layer = opts.cutoff_start
+        c.G_kwargs.cutoff_end_layer = opts.cutoff_end
+        c.G_kwargs.cutoff_scale = opts.cutoff_scale
         if opts.cfg == 'stylegan3-r':
             c.G_kwargs.conv_kernel = 1 # Use 1x1 convolutions.
             c.G_kwargs.channel_base *= 2 # Double the number of feature maps.
@@ -297,6 +305,8 @@ def main(**kwargs):
 
     # Description string.
     desc = f'{opts.cfg:s}-{dataset_name:s}-gpus{c.num_gpus:d}-batch{c.batch_size:d}-gamma{c.loss_kwargs.r1_gamma:g}'
+    if opts.cfg.startswith('stylegan3'):
+        desc += (f'-cutoff-L{opts.cutoff_start}'f'-L{opts.cutoff_end}'f'-x{opts.cutoff_scale:.2f}')
     if opts.desc is not None:
         desc += f'-{opts.desc}'
 

@@ -17,15 +17,15 @@ from training.training_loop import (
 # Paths
 # ------------------------------------------------------------
 
-NETWORK_PKL = "/home/xingyy/Desktop/GAN/stylegan3/StyleGAN3_CD/training-runs/00020-stylegan3-t-train-gpus1-batch4-gamma8/network-snapshot-000100.pkl"
+NETWORK_PKL = "/home/xingyy/Desktop/GAN/stylegan3/StyleGAN3_CD/training-runs/00034-stylegan3-t-train-gpus1-batch4-gamma8-cutoff-L9-L11-x1.05-graded-r7-sigma1.5/network-snapshot-000100.pkl"
 
-TEST_DATA = "/home/xingyy/Desktop/GAN/stylegan3/StyleGAN3_CD/data_train_test_gray/test"
+TEST_DATA = "/home/xingyy/Desktop/GAN/stylegan3/StyleGAN3_CD/data_graded_mask_r7_sigma1.5/test"
 
 OUTDIR = "/home/xingyy/Desktop/GAN/stylegan3/StyleGAN3_CD/test_from_models"
 
 COMPARISON_DIR = os.path.join(
     OUTDIR,
-    "weighted_mask_paired_comparisons"
+    "graded_r7_sigma1.5_L9_11_1.05"
 )
 
 BATCH_GPU = 4
@@ -171,7 +171,7 @@ fake_images = torch.cat(fake_images).numpy()
 
 fake_grid_path = os.path.join(
     OUTDIR,
-    "weighted_mask_test_fakes.png"
+    "graded_r7_sigma1.5_L9_11_1.05.png"
 )
 
 save_image_grid(

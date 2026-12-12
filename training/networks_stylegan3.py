@@ -397,6 +397,12 @@ class SynthesisNetwork(torch.nn.Module):
         margin_size=10,
         output_scale=0.25,
         num_fp16_res=4,
+
+        # Experimental cutoff controls.
+        cutoff_start_layer=8,
+        cutoff_end_layer=11,
+        cutoff_scale=1.0,
+
         **layer_kwargs,
     ):
         super().__init__()
@@ -417,28 +423,48 @@ class SynthesisNetwork(torch.nn.Module):
         stopbands = first_stopband * (last_stopband / first_stopband) ** exponents
 
 
-        # Experimental reduced-smoothing schedule:
-        # Preserve early/mid layers and allow more high-frequency content
-        # in later synthesis layers.
+        # ------------------------------------------------------------
+        # Experimental cutoff modification
+        # ------------------------------------------------------------
+
         original_cutoffs = cutoffs.copy()
-        
-        reduced_start_layer = 8
-        cutoff_scale = 1.20
-        
-        for i in range(reduced_start_layer, len(cutoffs)):
+
+        if not (0 <= cutoff_start_layer <= cutoff_end_layer <= self.num_layers):
+            raise ValueError(
+                f"Invalid cutoff layer range: "
+                f"{cutoff_start_layer}-{cutoff_end_layer}"
+            )
+
+        if cutoff_scale <= 0:
+            raise ValueError(
+                f"cutoff_scale must be positive, got {cutoff_scale}"
+            )
+
+        for i in range(cutoff_start_layer, cutoff_end_layer + 1):
             cutoffs[i] = min(
-                cutoffs[i] * cutoff_scale,
+                original_cutoffs[i] * cutoff_scale,
                 self.img_resolution / 2
             )
-        
-        print("\n=== Reduced-smoothing cutoff modification ===")
+
+        print("\n=== Cutoff experiment configuration ===")
+        print(
+            f"Modified layers: L{cutoff_start_layer}-L{cutoff_end_layer}"
+        )
+        print(
+            f"Cutoff scale: {cutoff_scale:.3f}"
+        )
+
         for i in range(len(cutoffs)):
+            modified = cutoff_start_layer <= i <= cutoff_end_layer
+
             print(
                 f"Layer {i:2d}: "
                 f"original={original_cutoffs[i]:8.3f} -> "
                 f"new={cutoffs[i]:8.3f}"
+                + ("  *" if modified else "")
             )
-        print("=============================================\n")
+
+        print("=========================================\n")
 
 
         sampling_rates = np.exp2(np.ceil(np.log2(np.minimum(stopbands * 2, self.img_resolution))))

@@ -18,3 +18,20 @@ __pycache__/
 .DS_Store
 
 *.log
+
+# Generated datasets and masks
+/data_graded_mask_*/
+/graded_masks_*/
+
+# Generated comparison outputs
+/grid_search_comparisons/
+
+# Model checkpoints
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+
+# Local secrets
+.env
+.env.*
