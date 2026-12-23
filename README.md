@@ -2,7 +2,7 @@
 
 Research code for generating grayscale solar coronal images from loop-tracing masks and random latent vectors. This project adapts NVIDIA's StyleGAN3 with spatial mask conditioning and provides scripts for graded-mask preprocessing, synthesis-frequency experiments, and visual evaluation.
 
-The experiments use training from scratch. Datasets, trained checkpoints, and generated results are not included in this repository.
+The experiments use training from scratch. The approved 136 training + 16 held-out grayscale pairs are included in `data_train_test_gray/`. Trained checkpoints and generated results are not included.
 
 ## Research objective
 
@@ -40,6 +40,8 @@ Here, `d` is distance in pixels from the nearest nonzero trace pixel. All nonzer
 
 | File | Purpose |
 | --- | --- |
+| `run_local.sh` / `local_pipeline.py` | Portable single-GPU training followed by testing, with preflight checks |
+| `local_utils.py` | Full pair validation, environment reporting, and checkpoint discovery |
 | `train.py` | Configure and launch paired mask–image training |
 | `training/dataset.py` | Load paired images and masks |
 | `training/networks_stylegan3.py` | Generator, mask encoders, gates, and cutoff controls |
@@ -48,24 +50,80 @@ Here, `d` is distance in pixels from the nearest nonzero trace pixel. All nonzer
 | `training/training_loop.py` | Training, EMA, checkpoints, and previews |
 | `create_graded_masks.py` | Create a separate dataset with graded masks |
 | `test.py` | Generate EMA samples and mask/real/generated comparison panels |
+| `run_stylegan3.sh` | Historical OSC Slurm launcher; not the local entry point |
 | `run_cutoff_grid.sh` | Launch nine cutoff experiments sequentially |
 | `test_gs.py` | Evaluate configured runs with shared masks and latent vectors |
 | `compare_gs.py` | Assemble comparisons across configured experiments |
 | `stack_test_results.py` | Stack individual comparison panels |
 | `dnnlib/`, `torch_utils/`, `metrics/` | Supporting StyleGAN utilities |
 
+## Single-run workflow
+
+Use `run_local.sh` for one training run plus held-out image generation. It invokes `train.py` once, then calls `test.py` with the final checkpoint from that invocation. The existing OSC, grid-search, and comparison scripts are retained as research history.
+
+| Profile | Dataset | Cutoff | Status |
+| --- | --- | --- | --- |
+| `baseline` (default) | Included original grayscale masks | L8–L11 ×1.0 | Settings from the previous README |
+| `graded-r7` | Separately generated radius 7, sigma 1.5 masks | L9–L11 ×1.05 | Settings named in the previous hardcoded `test.py` checkpoint path |
+
+Neither the repository nor the available conversation identifies a scientifically selected “final/best” configuration. These explicit profiles preserve both recorded choices without claiming they are equivalent. Both use StyleGAN3-T, one GPU, batch 4, microbatch 2, minibatch-std group 2, gamma 8, no augmentation, no inherited metrics, seed 0, and 100 kimg. Optional cutoff/batch/seed arguments are shown by `--help`.
+
 ## Environment
 
-Use Linux with an NVIDIA GPU, a compatible NVIDIA driver, CUDA-enabled PyTorch, and a CUDA toolkit/compiler suitable for building StyleGAN3's custom operations. Follow the [upstream StyleGAN3 setup guidance](https://github.com/NVlabs/stylegan3#requirements) for the underlying runtime.
+Use Linux and a suitable NVIDIA GPU. The Bash launcher also works from a Linux shell under WSL2, but that setup has not been tested here. CPU-only and Apple Silicon/MPS machines cannot execute this CUDA training pipeline.
 
-This repository currently does not provide a pinned environment or requirements file. Use the working research environment where available; an exact dependency specification is needed for full reproducibility. In addition to the upstream dependencies, the experiment scripts use SciPy, Pillow, NumPy, and scikit-image.
+[Upstream StyleGAN3](https://github.com/NVlabs/stylegan3#requirements) specifies high-end NVIDIA GPUs with at least 12 GB VRAM. Treat 12 GB as a candidate for testing this modified model, not a measured minimum; 24 GB gives more headroom. This branch has additional mask-conditioning layers. Exact VRAM use and runtime still require a GPU smoke test. The OSC request for four GPUs, 64 GB RAM, and eight CPU cores is an allocation, not a minimum requirement.
+
+### What is known versus tested
+
+- **Historical OSC launcher:** `miniconda3/24.1.2-py310`, `cuda/12.4.1`, environment name `stylegan3_osc`. This records a Python 3.10 module and CUDA toolkit 12.4.1, not the installed Python patch, PyTorch build, CUDA runtime, GPU model, or package freeze. The OSC environment was not accessible in this task.
+- **Local checks on 2026-12-23:** macOS arm64, Python 3.10.18, PyTorch 2.8.0 with no CUDA, NumPy 1.26.4, SciPy 1.15.3, Pillow 11.3.0, Click 8.2.1, psutil 7.1.0, requests 2.32.5, setuptools 78.1.1. This environment can check imports, data loading, CLI configuration, and orchestration; it does not validate CUDA compilation or GPU training.
+- **`requirements.txt`:** dependency declarations with compatibility bounds, **not** an exported/tested OSC lockfile. `numpy<2` retains the older NumPy API/ABI family; `setuptools<82` retains `pkg_resources`, still imported by the upstream gradfix helpers ([removal notes](https://setuptools.pypa.io/en/latest/history.html#v82-0-0)). PyTorch is installed separately so pip does not silently select a CPU or incompatible CUDA build.
+
+### Install on a GPU machine
 
 ```bash
 git clone https://github.com/AliceYang312/StyleGAN3-Coronal-Loops.git
 cd StyleGAN3-Coronal-Loops
+conda create -n coronal-stylegan3 python=3.10 -y
+conda activate coronal-stylegan3
+python -m pip install --upgrade pip
 ```
 
-Activate your configured Python environment before running the commands below. Commands are executed from the repository root.
+Install an NVIDIA driver and a **full CUDA toolkit including `nvcc`**, plus a C++ compiler compatible with that toolkit. The toolkit must be suitable for the chosen PyTorch CUDA build and GPU architecture. A PyTorch wheel's CUDA runtime alone is insufficient for compiling the custom operations ([PyTorch extension documentation](https://docs.pytorch.org/docs/stable/cpp_extension.html)). Set `CUDA_HOME` and add its `bin` directory to `PATH` if they are not detected automatically.
+
+For an existing CUDA 12.4 toolkit and a GPU supported by that toolchain, the following is a **published PyTorch installation candidate**, not a claim about the original OSC environment or a GPU-tested combination for this repository:
+
+```bash
+python -m pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cu124
+python -m pip install -r requirements.txt
+```
+
+The version/build is listed in [PyTorch's official previous-version instructions](https://pytorch.org/get-started/previous-versions/#v251). For other toolkits or newer GPU architectures, select a compatible CUDA-enabled PyTorch build from the official instructions, then run the checks below. `torchvision` and `torchaudio` are not imported by this pipeline. Do not use `pip install -e .`: this repository is run directly from source and has no package installer.
+
+### Check, smoke test, then train once
+
+```bash
+# Environment/toolchain inventory; does not compile custom operations.
+bash run_local.sh --check-only
+
+# Decode all pairs and ask the real training CLI to validate the configuration.
+bash run_local.sh --dry-run
+
+# One real 1-kimg training run, final checkpoint reload, four held-out samples.
+bash run_local.sh --smoke-test
+
+# One full 100-kimg training run, then all held-out samples.
+bash run_local.sh
+```
+
+The smoke test processes 1,000 real-image presentations, not just one batch. It exercises custom CUDA operation compilation, G/D forward/backward (including regularization), snapshot saving, and inference. It uses the same model capacity/resolution as the full run. First-time CUDA compilation may take time. Smoke-test outputs are not evidence of trained image quality.
+
+If memory is insufficient, try `--batch-gpu 1 --mbstd-group 1 --test-batch 1`; this reduces the microbatch and changes the minibatch-std setting. It is not a guaranteed fit. To select a physical GPU, use `CUDA_VISIBLE_DEVICES=0 bash run_local.sh`.
+
+The launcher locates code and default data relative to itself; explicit relative `--data`, `--test-data`, and `--outdir` paths are resolved from the caller's working directory. Set `PYTHON=/absolute/path/to/python` to select an interpreter explicitly. No Slurm, OSC paths, or automatic conda activation are used.
+
+Each invocation creates an isolated directory under `training-runs/local/`. It saves `pipeline.json`, `environment.json`, and `requirements-observed.txt`, with the actual installed versions and command arguments. Training creates its numbered child under `training/`; testing writes to `test-results/`. Only a nonempty final snapshot from this invocation is selected, by numeric kimg. A failed training command or missing/incomplete checkpoint stops the pipeline before testing. Retrying creates a new run, not a resume.
 
 ## Dataset layout
 
@@ -87,9 +145,9 @@ data_train_test_gray/
         └── ...
 ```
 
-Use aligned grayscale image–mask pairs with matching filenames, spatial dimensions, and train/test resolution. The paired loader keeps images with matching masks; check pair completeness before training. The graded-mask utility explicitly validates matching PNG filenames.
+The included dataset contains aligned 8-bit grayscale (`L`) PNG image–mask pairs with matching filenames at 512 × 512. See `data_train_test_gray/README.md` and `manifest.json` for the supplied split and byte-level checksums. The local workflow decodes every file and rejects missing/orphan pairs, inconsistent dimensions, and non-grayscale inputs before training; the underlying historical loader alone would silently drop unmatched images.
 
-`--data` and `--test-data` point to the individual split directories containing `images/` and `masks/`. Data must be supplied separately.
+`--data` and `--test-data` point to the individual split directories containing `images/` and `masks/`. To use another authorized dataset, pass both split paths to `run_local.sh`; the default uses the included data.
 
 ## Train from scratch
 
@@ -141,28 +199,34 @@ python create_graded_masks.py \
 
 The script copies the original images and writes graded masks for both splits into a new dataset. It refuses to overwrite an existing output directory. To train with this representation, change both training and test paths to the new dataset's splits. Match the mask preprocessing used during training when evaluating a checkpoint.
 
-## Generate and visualize test results
-
-`test.py` currently uses editable constants rather than command-line arguments. Set these near the top of the file:
-
-```python
-NETWORK_PKL = "/path/to/run/network-snapshot-000100.pkl"
-TEST_DATA = "/path/to/data_train_test_gray/test"
-OUTDIR = "/path/to/test_results"
-COMPARISON_DIR = os.path.join(OUTDIR, "comparisons")
-BATCH_GPU = 4
-SEED = 0
-```
-
-Also change the experiment-specific filename assigned to `fake_grid_path` if needed. Then run:
+### Run the recorded graded-r7 configuration once
 
 ```bash
-python test.py
+python create_graded_masks.py \
+  --source ./data_train_test_gray \
+  --output ./data_graded_mask_r7_sigma1.5 \
+  --radius 7 --sigma 1.5
+bash run_local.sh --profile graded-r7 --dry-run
+bash run_local.sh --profile graded-r7
 ```
 
-The script loads `G_ema`, prints learned mask-conditioning gate values, and generates from latent vectors and masks. Real test images are loaded for reference panels but are not inputs to the generator. Outputs include mask and real grids, a generated-image grid, and individual `MASK | REAL | FAKE` panels.
+Preprocessing is explicit: the profile chooses the graded dataset path and cutoff values but does not regenerate or overwrite masks. Do not apply graded preprocessing twice. When overriding dataset paths, the caller must ensure their preprocessing matches the selected experiment.
 
-The snapshot-grid helper can repeat or subsample dataset entries to fill its layout. Use `test_gs.py` when comparing the explicitly enumerated test samples across configured runs. Use separate output directories to avoid overwriting previous results.
+## Generate and visualize test results
+
+The local pipeline does this automatically. To test a trusted checkpoint separately:
+
+```bash
+python test.py \
+  --network /path/to/network-snapshot-000100.pkl \
+  --test-data ./data_train_test_gray/test \
+  --outdir ./test-results \
+  --batch-gpu 2 --seed 0
+```
+
+Use the same mask preprocessing as training. The output directory must be new or empty. `test.py` loads `G_ema`, prints learned mask gates, and processes every held-out pair exactly once in sorted filename order. `--max-samples N` limits this for smoke tests. The former fixed preview grid could repeat/subsample examples; this CLI enumerates them instead. Real images are references, never generator inputs.
+
+Outputs include `test_masks.png`, `test_reals.png`, `test_fakes.png`, individual `generated/` images, and `comparisons/` panels labelled `MASK | REAL | FAKE`. `test_options.json` maps source filenames to outputs; `latents.npy` stores the actual latent vectors. Latents use a seeded CPU RNG so they do not change with inference batch size; they differ from the old script's CUDA RNG stream. This is visual generation/testing, not a quantitative FID/KID or physical-validity evaluation. Only load trusted pickle checkpoints.
 
 ## Cutoff grid search and comparisons
 
@@ -200,4 +264,4 @@ This project builds on NVIDIA's StyleGAN3 implementation:
 
 Upstream NVIDIA copyright and license terms apply to the incorporated code. Preserve its notices and consult the [upstream license](https://github.com/NVlabs/stylegan3/blob/main/LICENSE.txt); this README does not grant a separate license for that code.
 
-Datasets, model checkpoints, and generated experiment outputs are excluded from version control through `.gitignore`.
+The approved original dataset is tracked. Generated graded datasets, model checkpoints, and experiment outputs remain excluded through `.gitignore`. The historical `run_stylegan3.sh` is OSC-specific and lacks the now-required `--test-data`; use `run_local.sh` for the maintained local workflow. See [validation notes](docs/local-validation.md) for completed checks and remaining GPU validation.

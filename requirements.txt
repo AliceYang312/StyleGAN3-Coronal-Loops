@@ -1,0 +1,15 @@
+# Python 3.10 recommended. These are dependency declarations, not an OSC lockfile.
+# Install a CUDA-enabled torch separately for your GPU/toolkit; see README.md.
+# Bounds below retain compatibility with this older StyleGAN implementation.
+numpy<2
+scipy
+Pillow
+click
+requests
+psutil
+tqdm
+ninja
+# torch_utils/ops/*_gradfix.py still imports pkg_resources.
+setuptools<82
+# Retained research comparison scripts (test_gs.py).
+scikit-image
