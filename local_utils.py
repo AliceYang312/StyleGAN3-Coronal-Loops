@@ -111,3 +111,26 @@ def require_cuda(report):
 
 def write_json(path, value):
     Path(path).write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
+
+
+def load_network_manifest(path):
+    """Resolve explicitly chosen checkpoints relative to their JSON manifest."""
+    path = Path(path).expanduser().resolve()
+    with path.open(encoding="utf-8") as file:
+        models = json.load(file)
+    if not isinstance(models, dict) or not models:
+        raise ValueError("Models JSON must be a nonempty object: model label -> checkpoint path")
+    result = {}
+    for name, value in models.items():
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", name):
+            raise ValueError(f"Invalid model label {name!r}; use a simple directory name")
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"Missing checkpoint path for {name}")
+        checkpoint = Path(value).expanduser()
+        if not checkpoint.is_absolute():
+            checkpoint = path.parent / checkpoint
+        checkpoint = checkpoint.resolve()
+        if not checkpoint.is_file() or checkpoint.stat().st_size == 0:
+            raise ValueError(f"Missing or empty checkpoint for {name}: {checkpoint}")
+        result[name] = str(checkpoint)
+    return result

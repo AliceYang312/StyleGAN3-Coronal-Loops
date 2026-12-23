@@ -50,7 +50,7 @@ Here, `d` is distance in pixels from the nearest nonzero trace pixel. All nonzer
 | `training/training_loop.py` | Training, EMA, checkpoints, and previews |
 | `create_graded_masks.py` | Create a separate dataset with graded masks |
 | `test.py` | Generate EMA samples and mask/real/generated comparison panels |
-| `run_stylegan3.sh` | Historical OSC Slurm launcher; not the local entry point |
+| `run_stylegan3.sh` | Configurable Slurm launcher retaining the historical four-GPU settings |
 | `run_cutoff_grid.sh` | Launch nine cutoff experiments sequentially |
 | `test_gs.py` | Evaluate configured runs with shared masks and latent vectors |
 | `compare_gs.py` | Assemble comparisons across configured experiments |
@@ -76,7 +76,7 @@ Use Linux and a suitable NVIDIA GPU. The Bash launcher also works from a Linux s
 
 ### What is known versus tested
 
-- **Historical OSC launcher:** `miniconda3/24.1.2-py310`, `cuda/12.4.1`, environment name `stylegan3_osc`. This records a Python 3.10 module and CUDA toolkit 12.4.1, not the installed Python patch, PyTorch build, CUDA runtime, GPU model, or package freeze. The OSC environment was not accessible in this task.
+- **Historical OSC launcher before portability cleanup:** `miniconda3/24.1.2-py310`, `cuda/12.4.1`, environment name `stylegan3_osc`. This records a Python 3.10 module and CUDA toolkit 12.4.1, not the installed Python patch, PyTorch build, CUDA runtime, GPU model, or package freeze. The OSC environment was not accessible in this task.
 - **Local checks on 2026-12-23:** macOS arm64, Python 3.10.18, PyTorch 2.8.0 with no CUDA, NumPy 1.26.4, SciPy 1.15.3, Pillow 11.3.0, Click 8.2.1, psutil 7.1.0, requests 2.32.5, setuptools 78.1.1. This environment can check imports, data loading, CLI configuration, and orchestration; it does not validate CUDA compilation or GPU training.
 - **`requirements.txt`:** dependency declarations with compatibility bounds, **not** an exported/tested OSC lockfile. `numpy<2` retains the older NumPy API/ABI family; `setuptools<82` retains `pkg_resources`, still imported by the upstream gradfix helpers ([removal notes](https://setuptools.pypa.io/en/latest/history.html#v82-0-0)). PyTorch is installed separately so pip does not silently select a CPU or incompatible CUDA build.
 
@@ -236,15 +236,57 @@ bash run_cutoff_grid.sh
 
 The script runs nine experiments: start layers 8, 9, or 10; end layer 11; cutoff scales 1.05, 1.10, or 1.15. Each uses the training settings recorded in the shell script. It continues after individual failures and prints a completion summary.
 
-Before evaluating, edit the local paths and model mapping in `test_gs.py`; the checked-in paths refer to the original lab machine. The script uses shared latent vectors and masks across runs and reports SSIM-based comparisons. SSIM is a reference similarity measure, not proof of loop connectivity, physical realism, or sample diversity.
+To evaluate selected models, create a JSON object mapping model labels to actual checkpoint files. Paths in this file are resolved relative to the JSON file's directory, so the configuration can move with your experiments. For example, save `models.json` in the repository root and replace these placeholders with your actual checkpoint paths:
 
-```bash
-python test_gs.py
-python compare_gs.py
-python stack_test_results.py
+```json
+{
+  "L8-L11_x1.05": "training-runs/YOUR_L8_RUN/network-snapshot-000100.pkl",
+  "L9-L11_x1.05": "training-runs/YOUR_L9_RUN/network-snapshot-000100.pkl"
+}
 ```
 
-Configure the input/output paths in each comparison script before running it. These helpers are research scripts, not a portable command-line pipeline.
+Select only models you intend to compare; there is no requirement to have all nine. No script assumes the original machine's experiment numbers. Use trusted local pickle checkpoints and the same mask preprocessing as training.
+
+```bash
+python test_gs.py --models-json models.json --dry-run
+python test_gs.py --models-json models.json --test-data data_train_test_gray/test --outdir test_from_models
+python compare_gs.py --results-dir test_from_models --outdir grid_search_comparisons
+python stack_test_results.py --input-dir test_from_models/L9-L11_x1.05/comparisons
+```
+
+`test_gs.py` retains shared latent vectors, held-out masks, and SSIM comparisons. It records the selected paths in `models_used.json`. `--dry-run` checks paths and paired data without unpickling or using CUDA. Real evaluation requires a new/empty output directory. Visualization grids pad unused cells when the sample count is not divisible by four; no padding samples enter SSIM. SSIM is not proof of physical realism or loop connectivity.
+
+`compare_gs.py` discovers model subdirectories and matching sample indices, accepts both `sample_000.png` and `sample_0000.png`, and reads the panel resolution. Use `--models NAME ...` to select/reorder rows. It uses portable font names with a built-in fallback; an optional `--font` selects your font.
+
+## Portable paths and auxiliary scripts
+
+Default data/output paths are anchored to each script's repository directory. Explicit relative CLI paths are relative to the directory from which you invoke the command; `~` is expanded. The exception is checkpoint paths inside `--models-json`, which are relative to that JSON file. Missing inputs produce an explicit error instead of silently choosing another run.
+
+| Script | Path options |
+| --- | --- |
+| `test.py` | Required `--network`, `--test-data`, `--outdir`; no personal paths |
+| `test_gs.py` | Required `--models-json`; optional `--test-data`, `--outdir` |
+| `compare_gs.py` | `--results-dir`, `--outdir`, optional `--font` |
+| `stack_test_results.py` | Required `--input-dir`; optional `--output` (default: beside the input) |
+| `check_alpha.py` | Required `--network`; inspection uses CPU |
+| `histogram_equalization.py` | Required `--input`; optional `--output` (default: beside the input) |
+| `check_data_leakage.py` | `--data-root` (default: included dataset); missing/empty splits fail |
+| `create_graded_masks.py` | `--source`, `--output`; defaults are relative to the repository |
+| `run_cutoff_grid.sh` | Environment overrides `PYTHON`, `TRAIN_DATA`, `TEST_DATA`, `OUTDIR`; forwards training CLI options |
+| `run_stylegan3.sh` | Same overrides plus `REPO_DIR`, `GPUS`; forwards training CLI options |
+
+Examples:
+
+```bash
+python check_alpha.py --network /path/to/chosen-checkpoint.pkl
+python histogram_equalization.py --input /path/to/test_fakes.png
+python check_data_leakage.py --data-root /path/to/data_train_test_gray
+PYTHON=/path/to/python bash run_cutoff_grid.sh --dry-run
+```
+
+The Slurm launcher no longer loads OSC-specific modules or activates a named conda environment. Activate the desired Python/CUDA environment before submission and specify your own scheduler account/partition using `sbatch` options. Submit from the repository root, or export an absolute `REPO_DIR`. Slurm copies scripts into a spool directory, so this launcher uses `SLURM_SUBMIT_DIR` there instead of treating the spool directory as the repository. The historical four-GPU/300-kimg defaults remain; the launcher now includes the required test split. Use `run_local.sh` for the single-GPU training-plus-testing workflow.
+
+`train.py`, `calc_metrics.py`, and `legacy.py` already expose input/output paths. A copied checkpoint may contain its original dataset path: `calc_metrics.py` now reports an unavailable saved path and requests `--data` explicitly. This path check does not validate the inherited metrics for the paired-mask workflow; the maintained training pipeline continues to use `--metrics=none`.
 
 ## Reproducibility and limitations
 
@@ -264,4 +306,4 @@ This project builds on NVIDIA's StyleGAN3 implementation:
 
 Upstream NVIDIA copyright and license terms apply to the incorporated code. Preserve its notices and consult the [upstream license](https://github.com/NVlabs/stylegan3/blob/main/LICENSE.txt); this README does not grant a separate license for that code.
 
-The approved original dataset is tracked. Generated graded datasets, model checkpoints, and experiment outputs remain excluded through `.gitignore`. The historical `run_stylegan3.sh` is OSC-specific and lacks the now-required `--test-data`; use `run_local.sh` for the maintained local workflow. See [validation notes](docs/local-validation.md) for completed checks and remaining GPU validation.
+The approved original dataset is tracked. Generated graded datasets, model checkpoints, and experiment outputs remain excluded through `.gitignore`. The scheduler and research helpers now accept configurable paths; use `run_local.sh` for the maintained single-run local workflow. See [validation notes](docs/local-validation.md) for completed checks and remaining GPU validation.

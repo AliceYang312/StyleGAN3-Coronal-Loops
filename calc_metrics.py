@@ -152,6 +152,12 @@ def calc_metrics(ctx, network_pkl, metrics, data, mirror, gpus, verbose):
     else:
         ctx.fail('Could not look up dataset options; please specify --data')
 
+    # A checkpoint may record a dataset path from a different machine.
+    args.dataset_kwargs.path = os.path.abspath(os.path.expanduser(args.dataset_kwargs.path))
+    if not os.path.exists(args.dataset_kwargs.path):
+        ctx.fail(f'Dataset path is unavailable on this machine: {args.dataset_kwargs.path}. '
+                 'Pass --data with the dataset location on this computer.')
+
     # Finalize dataset options.
     args.dataset_kwargs.resolution = args.G.img_resolution
     args.dataset_kwargs.use_labels = (args.G.c_dim != 0)

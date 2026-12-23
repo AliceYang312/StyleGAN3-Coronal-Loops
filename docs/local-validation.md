@@ -8,7 +8,7 @@ The maintained single-run path is `run_local.sh` → `local_pipeline.py` → `tr
 
 Default baseline: StyleGAN3-T, one GPU, batch 4, batch-gpu 2, mbstd-group 2, gamma 8, noaug, metrics none, 100 kimg, tick 4, snap 10, seed 0, cutoff L8–L11 ×1.0. The alternate `graded-r7` profile records the old test checkpoint's radius 7 / sigma 1.5 and L9–L11 ×1.05. Available evidence does not establish which is the author's final scientific selection.
 
-The OSC Slurm launcher, nine-run grid runner, grid comparisons, model/loss implementations, and preprocessing implementation were preserved.
+The model/loss implementations and experiment settings were preserved. The subsequent portability pass below parameterizes the scheduler/research scripts and preprocess defaults.
 
 ## Dataset checks
 
@@ -23,7 +23,7 @@ The OSC Slurm launcher, nine-run grid runner, grid comparisons, model/loss imple
 
 Observed local interpreter: Python 3.10.18 on macOS arm64, PyTorch 2.8.0 (`torch.version.cuda=None`, CUDA unavailable), NumPy 1.26.4, SciPy 1.15.3, Pillow 11.3.0, Click 8.2.1, psutil 7.1.0, requests 2.32.5, setuptools 78.1.1.
 
-OSC's checked-in script records `miniconda3/24.1.2-py310` and `cuda/12.4.1`; its live conda environment was not accessible. No exact OSC package versions are asserted. The README's PyTorch 2.5.1/cu124 command is an official published installation candidate, not a GPU-tested lockfile.
+The original OSC script at the base commit records `miniconda3/24.1.2-py310` and `cuda/12.4.1`; its live conda environment was not accessible. No exact OSC package versions are asserted. The README's PyTorch 2.5.1/cu124 command is an official published installation candidate, not a GPU-tested lockfile.
 
 ## Completed checks
 
@@ -48,3 +48,23 @@ bash run_local.sh
 ```
 
 CUDA extension compilation, actual G/D optimization, checkpoint reload into CUDA, inference output rendering, GPU memory usage, runtime, and full training quality remain unverified. A successful GPU run saves its actual environment and command manifest. The smoke run is 1 kimg and four held-out generated samples; the full default run is 100 kimg and all held-out samples. These are separate invocations, each starting from scratch.
+
+## Follow-up: portable paths across research helpers
+
+Audited all Python and shell scripts. `test.py` already uses explicit CLI paths. Replaced personal workstation/OSC paths and fixed old experiment IDs in `test_gs.py`, `compare_gs.py`, `stack_test_results.py`, `check_alpha.py`, `check_data_leakage.py`, `histogram_equalization.py`, and the scheduler launcher. Preprocessing and grid-runner defaults now resolve from the repository rather than the caller's current directory. `calc_metrics.py` gives an explicit `--data` instruction when a checkpoint's saved dataset path is unavailable.
+
+The grid evaluator takes a user-selected checkpoint manifest, resolves its relative paths from the manifest's directory, and can validate paths/data without CUDA. The comparison helper discovers matching sample indices instead of requiring nine particular folder names. Existing model, loss, and SSIM calculations are unchanged. The Slurm wrapper retains four-GPU/300-kimg settings, accepts environment overrides, and uses `SLURM_SUBMIT_DIR` when Slurm runs its spooled copy; the user supplies the cluster account and activated environment.
+
+Validation for this follow-up:
+
+- **20 CPU tests passed** (the original 12 plus 8 portability tests).
+- All helper `--help` commands work from outside the repository.
+- Relative manifest paths work when both directories and checkpoint filenames contain spaces; invalid/missing paths fail explicitly.
+- The grid evaluator's dry-run validates the actual included held-out data without loading the temporary checkpoint-discovery fixture.
+- Stacking, histogram equalization, and model-panel comparison execute with paths containing spaces. Temporary layout fixtures use an existing sample, are cleaned up, and are not published as generated GAN outputs.
+- Missing audit directories fail before any misleading `PASS` result.
+- A simulated Slurm spool copy resolves the real repository via `SLURM_SUBMIT_DIR` and completes the real training CLI dry-run. No scheduler job was submitted.
+- All nine configurations in `run_cutoff_grid.sh --dry-run` passed from an external working directory.
+- Python/Bash syntax checks and `git diff --check` passed; no personal workstation/OSC directory or old numbered-run path remains in executable source.
+
+CUDA execution and real scheduler submission remain unverified. No newly generated model weights or scientific results are asserted by these path checks.
