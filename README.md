@@ -9,10 +9,10 @@ Train a conditional StyleGAN3 model from scratch on paired loop masks and graysc
 
 ## 1. Install
 
-The runnable workflow and dataset are currently in [PR #1](https://github.com/AliceYang312/StyleGAN3-Coronal-Loops/pull/1). Until it is merged into `main`, clone this branch:
+Clone the repository and create the Python environment:
 
 ```bash
-git clone --branch codex/single-run-local https://github.com/AliceYang312/StyleGAN3-Coronal-Loops.git
+git clone https://github.com/AliceYang312/StyleGAN3-Coronal-Loops.git
 cd StyleGAN3-Coronal-Loops
 
 conda create -n coronal-stylegan3 python=3.10 -y
@@ -27,7 +27,7 @@ python -m pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/
 python -m pip install -r requirements.txt
 ```
 
-This is an installation candidate, not a verified GPU environment for this branch. For another CUDA toolkit/GPU architecture, choose the corresponding PyTorch build. See [environment details](docs/environment.md) for compatibility, compiler setup, and the known OSC environment information.
+This is an installation candidate, not a verified GPU environment for this repository. For another CUDA toolkit/GPU architecture, choose the corresponding PyTorch build. See [environment details](docs/environment.md) for compatibility, compiler setup, and the known OSC environment information.
 
 ## 2. Data
 

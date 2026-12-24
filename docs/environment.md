@@ -17,7 +17,7 @@ Use Linux and a suitable NVIDIA GPU. The Bash launcher also works from a Linux s
 ### Install on a GPU machine
 
 ```bash
-git clone --branch codex/single-run-local https://github.com/AliceYang312/StyleGAN3-Coronal-Loops.git
+git clone https://github.com/AliceYang312/StyleGAN3-Coronal-Loops.git
 cd StyleGAN3-Coronal-Loops
 conda create -n coronal-stylegan3 python=3.10 -y
 conda activate coronal-stylegan3
