@@ -1,4 +1,15 @@
-#!/bin/bash
+#!/usr/bin/env bash
+set -uo pipefail
+if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
+    cat <<'HELP'
+Usage: bash run_cutoff_grid.sh [train.py options]
+Run the historical nine configurations. Use --dry-run to validate without training.
+Overrides: PYTHON, TRAIN_DATA, TEST_DATA, OUTDIR.
+Default code/data/output paths are relative to this script, independent of your cwd.
+HELP
+    exit 0
+fi
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 # ============================================================
 # StyleGAN3 cutoff-frequency grid search
@@ -45,11 +56,11 @@ do
         echo "============================================================"
         echo
 
-        python train.py \
-          --outdir=./training-runs \
+        "${PYTHON:-python}" "$SCRIPT_DIR/train.py" \
+          --outdir="${OUTDIR:-$SCRIPT_DIR/training-runs}" \
           --cfg=stylegan3-t \
-          --data=./data_train_test_gray/train \
-          --test-data=./data_train_test_gray/test \
+          --data="${TRAIN_DATA:-$SCRIPT_DIR/data_train_test_gray/train}" \
+          --test-data="${TEST_DATA:-$SCRIPT_DIR/data_train_test_gray/test}" \
           --gpus=1 \
           --batch=4 \
           --batch-gpu=2 \
@@ -62,7 +73,8 @@ do
           --seed=0 \
           --cutoff-start="$START" \
           --cutoff-end=11 \
-          --cutoff-scale="$SCALE"
+          --cutoff-scale="$SCALE" \
+          "$@"
 
         EXIT_CODE=$?
 
@@ -129,3 +141,8 @@ echo
 echo "============================================================"
 echo "Finished."
 echo "============================================================"
+
+# Continue all experiments but report failure to the calling shell.
+if [ ${#FAILED_RUNS[@]} -gt 0 ]; then
+    exit 1
+fi

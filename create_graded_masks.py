@@ -291,7 +291,7 @@ def main():
 
     parser.add_argument(
         "--source",
-        default="data_train_test_gray",
+        default=str(Path(__file__).resolve().parent / "data_train_test_gray"),
         help=(
             "Existing dataset root containing train/images, "
             "train/masks, test/images, and test/masks. "
@@ -301,7 +301,7 @@ def main():
 
     parser.add_argument(
         "--output",
-        default="data_graded_mask_r5_sigma2",
+        default=str(Path(__file__).resolve().parent / "data_graded_mask_r5_sigma2"),
         help=(
             "New dataset root. "
             "(default: data_graded_mask_r5_sigma2)"
@@ -327,8 +327,8 @@ def main():
 
     args = parser.parse_args()
 
-    source_root = Path(args.source)
-    output_root = Path(args.output)
+    source_root = Path(args.source).expanduser().resolve()
+    output_root = Path(args.output).expanduser().resolve()
 
     # ----------------------------------------------------------
     # Validate arguments

@@ -2,7 +2,6 @@ training-runs/
 *.pkl
 
 data/
-data_train_test_gray/
 data_train_test_gray_1024/
 
 test_from_models/
@@ -35,3 +34,6 @@ __pycache__/
 # Local secrets
 .env
 .env.*
+
+# Local inference outputs (the approved source PNG dataset is tracked)
+/test-results/

@@ -1,4 +1,7 @@
+import argparse
 import os
+from pathlib import Path
+import sys
 import hashlib
 from collections import defaultdict
 from PIL import Image
@@ -7,34 +10,13 @@ import numpy as np
 
 def pixel_hash(path):
 
-    img = Image.open(path).convert("L")
-
-    pixels = np.asarray(img)
+    with Image.open(path) as image:
+        pixels = np.asarray(image.convert("L"))
 
     h = hashlib.sha256()
     h.update(pixels.tobytes())
 
     return h.hexdigest()
-
-# ------------------------------------------------------------
-# Paths
-# ------------------------------------------------------------
-
-DATA_ROOT = (
-    "/home/xingyy/Desktop/GAN/stylegan3/"
-    "StyleGAN3_CD/data_train_test_gray"
-)
-
-TRAIN_DIR = os.path.join(DATA_ROOT, "train")
-TEST_DIR = os.path.join(DATA_ROOT, "test")
-
-# Change these only if your folder names differ.
-TRAIN_IMAGES = os.path.join(TRAIN_DIR, "images")
-TRAIN_MASKS  = os.path.join(TRAIN_DIR, "masks")
-
-TEST_IMAGES = os.path.join(TEST_DIR, "images")
-TEST_MASKS  = os.path.join(TEST_DIR, "masks")
-
 
 # ------------------------------------------------------------
 # Compute SHA-256 from actual file contents
@@ -61,6 +43,8 @@ def sha256_file(path):
 
 def get_files(folder):
 
+    if not Path(folder).is_dir():
+        raise ValueError(f'Missing data directory: {folder}')
     files = []
 
     for root, _, filenames in os.walk(folder):
@@ -74,6 +58,8 @@ def get_files(folder):
                     os.path.join(root, filename)
                 )
 
+    if not files:
+        raise ValueError(f'No image files found in: {folder}')
     return sorted(files)
 
 
@@ -151,81 +137,103 @@ def compare_sets(name, train_folder, test_folder, hash_function):
 
     return len(overlap)
 
-# ------------------------------------------------------------
-# Run audit
-# ------------------------------------------------------------
+def main(argv=None):
+    parser = argparse.ArgumentParser(description='Check exact train/test file and decoded-pixel overlap.')
+    parser.add_argument('--data-root', type=Path, default=Path(__file__).resolve().parent / 'data_train_test_gray')
+    args = parser.parse_args(argv)
+    data_root = args.data_root.expanduser().resolve()
+    TRAIN_IMAGES = data_root / 'train/images'
+    TRAIN_MASKS = data_root / 'train/masks'
+    TEST_IMAGES = data_root / 'test/images'
+    TEST_MASKS = data_root / 'test/masks'
+    # Validate every directory before printing any audit result.
+    for folder in (TRAIN_IMAGES, TRAIN_MASKS, TEST_IMAGES, TEST_MASKS):
+        get_files(folder)
 
-print()
-print("DATA LEAKAGE AUDIT")
-print("==================")
+    # ------------------------------------------------------------
+    # Run audit
+    # ------------------------------------------------------------
 
-
-# ------------------------------------------------------------
-# 1. Exact file-content comparison
-# ------------------------------------------------------------
-
-image_file_overlap = compare_sets(
-    "IMAGE FILE SHA-256 CHECK",
-    TRAIN_IMAGES,
-    TEST_IMAGES,
-    sha256_file,
-)
-
-mask_file_overlap = compare_sets(
-    "MASK FILE SHA-256 CHECK",
-    TRAIN_MASKS,
-    TEST_MASKS,
-    sha256_file,
-)
-
-
-# ------------------------------------------------------------
-# 2. Decoded pixel-content comparison
-# ------------------------------------------------------------
-
-image_pixel_overlap = compare_sets(
-    "IMAGE PIXEL-CONTENT CHECK",
-    TRAIN_IMAGES,
-    TEST_IMAGES,
-    pixel_hash,
-)
-
-mask_pixel_overlap = compare_sets(
-    "MASK PIXEL-CONTENT CHECK",
-    TRAIN_MASKS,
-    TEST_MASKS,
-    pixel_hash,
-)
-
-
-# ------------------------------------------------------------
-# Final result
-# ------------------------------------------------------------
-
-print()
-print("=" * 70)
-print("FINAL RESULT")
-print("=" * 70)
-
-total_overlap = (
-    image_file_overlap
-    + mask_file_overlap
-    + image_pixel_overlap
-    + mask_pixel_overlap
-)
-
-if total_overlap == 0:
-
-    print("PASS")
-    print("No train/test overlap detected.")
     print()
-    print("Verified:")
-    print("  - No identical image files")
-    print("  - No identical mask files")
-    print("  - No identical decoded image pixels")
-    print("  - No identical decoded mask pixels")
+    print("DATA LEAKAGE AUDIT")
+    print("==================")
 
-else:
 
-    print("FAIL")
-    print("Train/test overlap was detected.")
+    # ------------------------------------------------------------
+    # 1. Exact file-content comparison
+    # ------------------------------------------------------------
+
+    image_file_overlap = compare_sets(
+        "IMAGE FILE SHA-256 CHECK",
+        TRAIN_IMAGES,
+        TEST_IMAGES,
+        sha256_file,
+    )
+
+    mask_file_overlap = compare_sets(
+        "MASK FILE SHA-256 CHECK",
+        TRAIN_MASKS,
+        TEST_MASKS,
+        sha256_file,
+    )
+
+
+    # ------------------------------------------------------------
+    # 2. Decoded pixel-content comparison
+    # ------------------------------------------------------------
+
+    image_pixel_overlap = compare_sets(
+        "IMAGE PIXEL-CONTENT CHECK",
+        TRAIN_IMAGES,
+        TEST_IMAGES,
+        pixel_hash,
+    )
+
+    mask_pixel_overlap = compare_sets(
+        "MASK PIXEL-CONTENT CHECK",
+        TRAIN_MASKS,
+        TEST_MASKS,
+        pixel_hash,
+    )
+
+
+    # ------------------------------------------------------------
+    # Final result
+    # ------------------------------------------------------------
+
+    print()
+    print("=" * 70)
+    print("FINAL RESULT")
+    print("=" * 70)
+
+    total_overlap = (
+        image_file_overlap
+        + mask_file_overlap
+        + image_pixel_overlap
+        + mask_pixel_overlap
+    )
+
+    if total_overlap == 0:
+
+        print("PASS")
+        print("No train/test overlap detected.")
+        print()
+        print("Verified:")
+        print("  - No identical image files")
+        print("  - No identical mask files")
+        print("  - No identical decoded image pixels")
+        print("  - No identical decoded mask pixels")
+
+    else:
+
+        print("FAIL")
+        print("Train/test overlap was detected.")
+    return 1 if total_overlap else 0
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except (OSError, ValueError) as error:
+        print(f'Error: {error}', file=sys.stderr)
+        sys.exit(1)
