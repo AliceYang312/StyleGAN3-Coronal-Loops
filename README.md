@@ -1,5 +1,7 @@
 # Mask-Conditioned StyleGAN3 for Coronal Images
 
+[简明中文运行说明：训练、测试和显存不足时怎么改](README_zh-CN.md)
+
 Train a conditional StyleGAN3 model from scratch on paired loop masks and grayscale solar images, then generate images for the held-out masks. This guide runs **one full 100-kimg training job on one NVIDIA GPU**, followed automatically by testing.
 
 ## Requirements
