@@ -6,7 +6,7 @@ Base reviewed: GitHub `main`, commit `510a70b8e2fbbeea0036d4a0f6be55f604628897`.
 
 The maintained single-run path is `run_local.sh` → `local_pipeline.py` → `train.py` → `test.py`, using the existing `training/`, `torch_utils/`, `dnnlib/`, and `metrics/` modules. `create_graded_masks.py` is an optional preprocessing step.
 
-Default baseline: StyleGAN3-T, one GPU, batch 4, batch-gpu 2, mbstd-group 2, gamma 8, noaug, metrics none, 100 kimg, tick 4, snap 10, seed 0, cutoff L8–L11 ×1.0. The alternate `graded-r7` profile records the old test checkpoint's radius 7 / sigma 1.5 and L9–L11 ×1.05. Available evidence does not establish which is the author's final scientific selection.
+Default baseline: StyleGAN3-T, one GPU, batch 4, batch-gpu 2, mbstd-group 2, gamma 8, noaug, metrics none, 100 kimg, tick 4, snap 10, seed 0, cutoff L8–L11 ×1.0. The alternate `graded-r7` profile records the old test checkpoint's radius 7 / sigma 1.5 and L9–L11 ×1.05. The maintainer subsequently confirmed the screenshot baseline as the configuration for the public single-run README; this selection does not assert scientific superiority.
 
 The model/loss implementations and experiment settings were preserved. The subsequent portability pass below parameterizes the scheduler/research scripts and preprocess defaults.
 
@@ -68,3 +68,7 @@ Validation for this follow-up:
 - Python/Bash syntax checks and `git diff --check` passed; no personal workstation/OSC directory or old numbered-run path remains in executable source.
 
 CUDA execution and real scheduler submission remain unverified. No newly generated model weights or scientific results are asserted by these path checks.
+
+## README focused on one full run
+
+The maintainer explicitly selected the screenshot baseline: original masks, cutoff L8–L11 ×1.0, one GPU, batch 4 / microbatch 2 / minibatch-std group 2, gamma 8, no augmentation, no inherited metrics, 100 kimg, tick 4, snap 10, seed 0. The main README now gives `bash run_local.sh` as its only training invocation; it automatically runs held-out inference afterwards. Optional smoke tests, environment history, graded-mask experiments, scheduler helpers, and grid-search instructions are kept in separate reference documents. No training code/defaults changed in this documentation cleanup.
